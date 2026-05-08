@@ -13,9 +13,7 @@ import numpy as np
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from tqdm import tqdm
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# CONFIG
-# ═══════════════════════════════════════════════════════════════════════════════
+
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 OUTPUT_DIR = "./svd_rag_results"
 JSON_PROMPTS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rag_augmented_prompts.json")
@@ -29,18 +27,14 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 os.makedirs(os.path.join(OUTPUT_DIR, "plots"), exist_ok=True)
 os.makedirs(os.path.join(OUTPUT_DIR, "data"), exist_ok=True)
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# LOAD RAG PROMPTS
-# ═══════════════════════════════════════════════════════════════════════════════
+
 if not os.path.exists(JSON_PROMPTS_PATH):
     raise FileNotFoundError(f"Could not find {JSON_PROMPTS_PATH}. Please run the RAG pipeline script first.")
 
 with open(JSON_PROMPTS_PATH, "r") as f:
     RAG_PROMPTS = json.load(f)
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# SVD CORE FUNCTIONS
-# ═══════════════════════════════════════════════════════════════════════════════
+
 def svd_truncate_attention(attn_weights, top_k):
     B, H, Q, K = attn_weights.shape
     attn_f32 = attn_weights.float()
@@ -159,9 +153,7 @@ class MultiLayerSVDPatcher:
             self.model.model.layers[li].self_attn.forward = fwd
         self._originals.clear()
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# SINGLE PROMPT PIPELINE
-# ═══════════════════════════════════════════════════════════════════════════════
+
 def run_single_prompt(model, tokenizer, prompt, resolved_layers):
     """Run baseline + k=1-5 SVD intervention for one prompt. Returns dict of results."""
     formatted = f"Instruct: {prompt}\n\nOutput:"
@@ -256,9 +248,7 @@ def run_single_prompt(model, tokenizer, prompt, resolved_layers):
     gc.collect()
     return result
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# PLOTTING FUNCTIONS
-# ═══════════════════════════════════════════════════════════════════════════════
+
 def plot_rag_summary(all_data_list, resolved_layers):
     """Simplified plots for RAG prompts."""
     plot_dir = os.path.join(OUTPUT_DIR, "plots")
@@ -297,15 +287,13 @@ def plot_rag_summary(all_data_list, resolved_layers):
     plt.colorbar(im)
     plt.tight_layout(); plt.savefig(os.path.join(plot_dir, "heatmap_eff_rank.png"), dpi=150); plt.close()
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# MAIN EXECUTION
-# ═══════════════════════════════════════════════════════════════════════════════
+
 
 print("=" * 70)
 print("  SVD Attention Intervention × RAG Grounded — Phi-2")
 print("=" * 70)
 
-print("\n📦 Loading Phi-2...")
+print("\nLoading Phi-2...")
 model = AutoModelForCausalLM.from_pretrained(
     "microsoft/phi-2",
     torch_dtype=torch.bfloat16 if DEVICE == "cuda" else torch.float32,
@@ -348,11 +336,11 @@ for idx in range(len(all_data_list), total):
         with open(os.path.join(OUTPUT_DIR, "data", f"{prompt_id}.json"), "w") as f:
             json.dump(result, f)
 
-print(f"\n✅ All prompts completed in {(time.time() - start_time)/60:.1f} minutes")
+print(f"\nAll prompts completed in {(time.time() - start_time)/60:.1f} minutes")
 with open(results_file, "w") as f:
     json.dump(all_data_list, f, indent=2)
 
-print("\n🎨 Generating plots...")
+print("\nGenerating plots...")
 plot_rag_summary(all_data_list, resolved_layers)
 
-print(f"\n✅ Complete! Outputs in: {OUTPUT_DIR}")
+print(f"\nComplete! Outputs in: {OUTPUT_DIR}")

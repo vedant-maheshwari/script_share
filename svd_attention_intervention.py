@@ -34,9 +34,7 @@ import numpy as np
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# SVD Truncation Utility
-# ─────────────────────────────────────────────────────────────────────────────
+
 
 def svd_truncate_attention(attn_weights: torch.Tensor, top_k: int) -> torch.Tensor:
     """
@@ -78,9 +76,7 @@ def svd_truncate_attention(attn_weights: torch.Tensor, top_k: int) -> torch.Tens
     return reconstructed.to(dtype)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Custom Attention Forward (with SVD injection)
-# ─────────────────────────────────────────────────────────────────────────────
+
 
 def svd_eager_attention_forward(
     module: nn.Module,
@@ -132,9 +128,7 @@ def svd_eager_attention_forward(
     return attn_output, attn_weights
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Monkey-Patching Infrastructure
-# ─────────────────────────────────────────────────────────────────────────────
+
 
 class SVDAttentionPatcher:
     """Context manager to patch the last layer's attention with SVD truncation."""
@@ -229,9 +223,7 @@ class SVDAttentionPatcher:
         self._target_attn.forward = self._original_forward
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Visualization
-# ─────────────────────────────────────────────────────────────────────────────
+
 
 def plot_attention_comparison(capture: dict, head_idx: int, tokens: list[str], save_path: str):
     """Plot original vs SVD-truncated attention matrices side by side."""
@@ -265,7 +257,7 @@ def plot_attention_comparison(capture: dict, head_idx: int, tokens: list[str], s
     plt.tight_layout()
     plt.savefig(save_path, dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  📊 Saved attention comparison plot → {save_path}")
+    print(f"  Saved attention comparison plot -> {save_path}")
 
 
 def plot_singular_value_spectrum(capture: dict, save_path: str):
@@ -291,7 +283,7 @@ def plot_singular_value_spectrum(capture: dict, save_path: str):
     plt.tight_layout()
     plt.savefig(save_path, dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  📊 Saved singular value spectrum → {save_path}")
+    print(f"  Saved singular value spectrum -> {save_path}")
 
 
 def plot_energy_retention(capture: dict, top_k: int, save_path: str):
@@ -327,12 +319,10 @@ def plot_energy_retention(capture: dict, top_k: int, save_path: str):
     plt.tight_layout()
     plt.savefig(save_path, dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  📊 Saved energy retention plot → {save_path}")
+    print(f"  Saved energy retention plot -> {save_path}")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Main Pipeline
-# ─────────────────────────────────────────────────────────────────────────────
+
 
 def main():
     parser = argparse.ArgumentParser(description="SVD Attention Intervention on Phi-2")
@@ -366,7 +356,7 @@ def main():
     print(f"   Max new tokens:  {args.max_new_tokens}")
     print()
 
-    print("📦 Loading Phi-2 model and tokenizer...")
+    print("Loading Phi-2 model and tokenizer...")
     model = AutoModelForCausalLM.from_pretrained(
         "microsoft/phi-2",
         torch_dtype=torch.float32,
@@ -389,12 +379,12 @@ def main():
     input_ids = inputs["input_ids"]
     tokens = tokenizer.convert_ids_to_tokens(input_ids[0])
     seq_len = input_ids.shape[1]
-    print(f"📝 Prompt tokenized: {seq_len} tokens")
+    print(f"Prompt tokenized: {seq_len} tokens")
     print(f"   Tokens: {tokens}")
     print()
 
     # ── 3. Baseline Forward Pass ──
-    print("🔵 Running BASELINE forward pass (original attention)...")
+    print("Running BASELINE forward pass (original attention)...")
     with torch.no_grad():
         baseline_outputs = model(**inputs)
     baseline_logits = baseline_outputs.logits
@@ -407,7 +397,7 @@ def main():
     print()
 
     # ── 4. SVD-Modified Forward Pass ──
-    print(f"🟡 Running SVD-MODIFIED forward pass (top-{args.top_k} modes)...")
+    print(f"Running SVD-MODIFIED forward pass (top-{args.top_k} modes)...")
     with torch.no_grad():
         with SVDAttentionPatcher(model, top_k=args.top_k, layer_idx=args.layer_idx) as patcher:
             modified_outputs = model(**inputs)
@@ -423,7 +413,7 @@ def main():
     print()
 
     # ── 5. Comparison Metrics ──
-    print("📊 Logit Comparison:")
+    print("Logit Comparison:")
     logit_diff = (baseline_logits - modified_logits).abs()
     print(f"   Mean absolute logit difference:  {logit_diff.mean().item():.6f}")
     print(f"   Max absolute logit difference:   {logit_diff.max().item():.6f}")
@@ -437,7 +427,7 @@ def main():
     print()
 
     # ── 6. Text Generation Comparison ──
-    print("📝 Text Generation Comparison:")
+    print("Text Generation Comparison:")
     print("   Generating with BASELINE model...")
     with torch.no_grad():
         baseline_gen = model.generate(
@@ -465,7 +455,7 @@ def main():
 
     # ── 7. Visualization ──
     if "original_attn" in capture:
-        print("🎨 Generating visualizations...")
+        print("Generating visualizations...")
         num_heads = capture["original_attn"].shape[1]
 
         # Singular value spectrum
@@ -484,7 +474,7 @@ def main():
     # ── 8. Summary ──
     print()
     print("=" * 70)
-    print("  ✅ SVD Attention Intervention Complete")
+    print("  SVD Attention Intervention Complete")
     print("=" * 70)
     print(f"  Outputs saved to: {args.output_dir}/")
     print(f"  Top-k modes retained: {args.top_k}")

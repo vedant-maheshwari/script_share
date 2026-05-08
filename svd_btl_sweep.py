@@ -13,9 +13,7 @@ import numpy as np
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from tqdm import tqdm
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# CONFIG
-# ═══════════════════════════════════════════════════════════════════════════════
+
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 OUTPUT_DIR = "./svd_btl_results"
 TARGET_LAYERS = [15, 16, 17, 18, 19, 20, -1]
@@ -28,9 +26,7 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 os.makedirs(os.path.join(OUTPUT_DIR, "plots"), exist_ok=True)
 os.makedirs(os.path.join(OUTPUT_DIR, "data"), exist_ok=True)
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# BTL PROMPTS (6 levels × 7 prompts = 42 total)
-# ═══════════════════════════════════════════════════════════════════════════════
+
 BTL_PROMPTS = {
     "1_Remembering": [
         "List 3 US Presidents who served during the 20th century in chronological order.",
@@ -88,9 +84,7 @@ BTL_PROMPTS = {
     ]
 }
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# SVD CORE FUNCTIONS (same as working single-prompt version)
-# ═══════════════════════════════════════════════════════════════════════════════
+
 def svd_truncate_attention(attn_weights, top_k):
     B, H, Q, K = attn_weights.shape
     attn_f32 = attn_weights.float()
@@ -213,9 +207,7 @@ class MultiLayerSVDPatcher:
         self._originals.clear()
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# SINGLE PROMPT PIPELINE
-# ═══════════════════════════════════════════════════════════════════════════════
+
 def run_single_prompt(model, tokenizer, prompt, resolved_layers):
     """Run baseline + k=1-5 SVD intervention for one prompt. Returns dict of results."""
 
@@ -325,9 +317,7 @@ def run_single_prompt(model, tokenizer, prompt, resolved_layers):
     return result
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# PLOTTING FUNCTIONS
-# ═══════════════════════════════════════════════════════════════════════════════
+
 
 def plot_btl_comparison(all_data, resolved_layers):
     """Generate aggregate comparison plots across BTL levels."""
@@ -509,7 +499,7 @@ def print_summary_table(all_data, resolved_layers):
     btl_levels = list(BTL_PROMPTS.keys())
 
     print("\n" + "=" * 90)
-    print("  📊 AGGREGATE SUMMARY: SVD × BTL")
+    print("  AGGREGATE SUMMARY: SVD x BTL")
     print("=" * 90)
 
     # Table 1: KL and logit diff per BTL per k
@@ -548,16 +538,14 @@ def print_summary_table(all_data, resolved_layers):
         print("  " + "-" * 70)
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# MAIN EXECUTION
-# ═══════════════════════════════════════════════════════════════════════════════
+
 
 print("=" * 70)
 print("  SVD Attention Intervention × BTL CoT — Phi-2")
 print("=" * 70)
 
 # Load model once
-print("\n📦 Loading Phi-2 (once)...")
+print("\nLoading Phi-2 (once)...")
 model = AutoModelForCausalLM.from_pretrained(
     "microsoft/phi-2",
     torch_dtype=torch.bfloat16 if DEVICE == "cuda" else torch.float32,
@@ -570,12 +558,12 @@ if tokenizer.pad_token is None:
 
 num_layers = len(model.model.layers)
 resolved_layers = [i if i >= 0 else num_layers + i for i in TARGET_LAYERS]
-print(f"   ✅ Loaded. Layers: {resolved_layers}")
+print(f"   Loaded. Layers: {resolved_layers}")
 
 # Check for existing results (resume support)
 results_file = os.path.join(OUTPUT_DIR, "data", "all_results.json")
 if os.path.exists(results_file):
-    print(f"\n📂 Found existing results file, loading...")
+    print(f"\nFound existing results file, loading...")
     with open(results_file) as f:
         all_data = json.load(f)
     # Count completed
@@ -587,14 +575,14 @@ else:
 # Run experiment
 total = sum(len(v) for v in BTL_PROMPTS.values())
 completed = sum(len(v) for v in all_data.values())
-print(f"\n🔬 Running {total - completed} remaining prompts (of {total} total)...")
+print(f"\nRunning {total - completed} remaining prompts (of {total} total)...")
 
 start_time = time.time()
 
 for btl_level, prompts in BTL_PROMPTS.items():
     already_done = len(all_data[btl_level])
     if already_done >= len(prompts):
-        print(f"   ✅ {btl_level}: all {len(prompts)} done, skipping")
+        print(f"   {btl_level}: all {len(prompts)} done, skipping")
         continue
 
     for idx in range(already_done, len(prompts)):
@@ -609,7 +597,7 @@ for btl_level, prompts in BTL_PROMPTS.items():
         print(f"  \"{prompt[:70]}...\"")
         if prompts_done > completed:
             remaining = (total - prompts_done - 1) * rate
-            print(f"  ⏱ {elapsed/60:.1f}min elapsed, ~{remaining/60:.1f}min remaining")
+            print(f"   {elapsed/60:.1f}min elapsed, ~{remaining/60:.1f}min remaining")
 
         result = run_single_prompt(model, tokenizer, prompt, resolved_layers)
         result["prompt_id"] = prompt_id
@@ -629,7 +617,7 @@ for btl_level, prompts in BTL_PROMPTS.items():
             torch.cuda.empty_cache()
 
 total_time = time.time() - start_time
-print(f"\n✅ All prompts completed in {total_time/60:.1f} minutes")
+print(f"\nAll prompts completed in {total_time/60:.1f} minutes")
 
 # Save final
 with open(results_file, "w") as f:
@@ -637,10 +625,10 @@ with open(results_file, "w") as f:
 print(f"   Saved to {results_file}")
 
 # Generate plots
-print("\n🎨 Generating aggregate plots...")
+print("\nGenerating aggregate plots...")
 plot_btl_comparison(all_data, resolved_layers)
 
 # Print tables
 print_summary_table(all_data, resolved_layers)
 
-print(f"\n✅ Complete! All outputs in: {OUTPUT_DIR}")
+print(f"\nComplete! All outputs in: {OUTPUT_DIR}")

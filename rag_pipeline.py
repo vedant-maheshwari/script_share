@@ -24,9 +24,7 @@ from langchain_community.retrievers import BM25Retriever
 from langchain_classic.retrievers import EnsembleRetriever
 from sentence_transformers import CrossEncoder
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# CONFIGURATION
-# ═══════════════════════════════════════════════════════════════════════════════
+
 
 PDF_PATH = "/Users/vedantmaheshwari/.gemini/antigravity/scratch/neurIPS_BTL/nihms-1917198.pdf"
 OUTPUT_JSON = "./rag_augmented_prompts.json"
@@ -45,9 +43,7 @@ FINAL_PARENTS_TO_KEEP = 2               # Absolute best 3 parents to pass to Phi
 EMBEDDING_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 CROSS_ENCODER_MODEL_NAME = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# PROMPTS
-# ═══════════════════════════════════════════════════════════════════════════════
+
 # RAW_PROMPTS = [
 #     # --- Category 1: Multi-Hop Diagnostic Deduction ---
 #     "A patient presents with chronic progressive cerebellar ataxia, parkinsonism, and a DaTSCAN demonstrating asymmetric dopamine terminal degeneration. What is the most likely diagnosis, and what specific pontine MRI finding is classically associated with this condition?",
@@ -105,16 +101,16 @@ RAW_PROMPTS = [
 
 def run_rag_pipeline():
     # 1. Document Extraction
-    print(f"📄 Loading Document with PyMuPDF4LLM...")
+    print(f"Loading Document with PyMuPDF4LLM...")
     if not os.path.exists(PDF_PATH):
-        print(f"⚠️ Warning: PDF file not found at {PDF_PATH}")
+        print(f"Warning: PDF file not found at {PDF_PATH}")
         return
         
-    print("🪄 Extracting rich markdown...")
+    print("Extracting rich markdown...")
     md_text = pymupdf4llm.to_markdown(PDF_PATH)
 
     # 2. Multi-Vector (Parent-Child) Splitter Logic
-    print("✂️ Splitting document logically by Markdown headers...")
+    print("Splitting document logically by Markdown headers...")
     headers_to_split_on = [("#", "Header 1"), ("##", "Header 2"), ("###", "Header 3")]
     markdown_splitter = MarkdownHeaderTextSplitter(headers_to_split_on=headers_to_split_on)
     md_header_splits = markdown_splitter.split_text(md_text)
@@ -125,7 +121,7 @@ def run_rag_pipeline():
         separators=["\n\n", "\n", "|", " ", ""]
     )
     parent_chunks = parent_splitter.split_documents(md_header_splits)
-    print(f"✅ Generated {len(parent_chunks)} rich Parent chunks (for the LLM).")
+    print(f"Generated {len(parent_chunks)} rich Parent chunks (for the LLM).")
 
     # -- CHILD Splitter & doc_id Mapping --
     child_splitter = RecursiveCharacterTextSplitter(
@@ -147,39 +143,39 @@ def run_rag_pipeline():
             sub_doc.metadata['doc_id'] = doc_id
         child_chunks.extend(sub_docs)
 
-    print(f"✅ Generated {len(child_chunks)} surgical Child chunks (mapped to Parents).")
+    print(f"Generated {len(child_chunks)} surgical Child chunks (mapped to Parents).")
 
     if not child_chunks:
-        print("⚠️ No chunks generated. Aborting.")
+        print("No chunks generated. Aborting.")
         return
 
     # 3. Hybrid Indexing over **CHILDREN**
-    print("🔑 Initializing BM25 Sparse Keyword Retriever on Children...")
+    print("Initializing BM25 Sparse Keyword Retriever on Children...")
     bm25_retriever = BM25Retriever.from_documents(child_chunks)
     bm25_retriever.k = CHILDREN_TO_FETCH_PER_RETRIEVER
 
-    print(f"🚀 Loading Dense Search Model: {EMBEDDING_MODEL_NAME}")
+    print(f"Loading Dense Search Model: {EMBEDDING_MODEL_NAME}")
     embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL_NAME)
     
-    print("🧠 Building FAISS Vector Index on Children...")
+    print("Building FAISS Vector Index on Children...")
     vectorstore = FAISS.from_documents(child_chunks, embeddings)
     faiss_retriever = vectorstore.as_retriever(
         search_type="mmr",
         search_kwargs={"k": CHILDREN_TO_FETCH_PER_RETRIEVER, "fetch_k": 30}
     )
 
-    print("🤝 Fusing Retrievers into Ensemble...")
+    print("Fusing Retrievers into Ensemble...")
     ensemble_retriever = EnsembleRetriever(
         retrievers=[bm25_retriever, faiss_retriever], weights=[0.5, 0.5]
     )
 
     # 4. Cross-Encoder Init
-    print(f"🎯 Loading Cross-Encoder: {CROSS_ENCODER_MODEL_NAME}")
+    print(f"Loading Cross-Encoder: {CROSS_ENCODER_MODEL_NAME}")
     cross_encoder = CrossEncoder(CROSS_ENCODER_MODEL_NAME)
 
     # 5. Hybrid Retrieval + Parent Reconstitution + Reranking
     augmented_prompts = []
-    print(f"\n🔍 Processing {len(RAW_PROMPTS)} prompts via Multi-Vector Hybrid Reranking...")
+    print(f"\nProcessing {len(RAW_PROMPTS)} prompts via Multi-Vector Hybrid Reranking...")
     
     for prompt in RAW_PROMPTS:
         # A. Hybrid search over child tables/sentences
@@ -220,8 +216,8 @@ def run_rag_pipeline():
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
         json.dump(augmented_prompts, f, indent=4)
         
-    print("\n✅ Multi-Vector Cross-Encoded Pipeline complete!")
-    print(f"💾 Augmented prompts saved to: {OUTPUT_JSON}")
+    print("\nMulti-Vector Cross-Encoded Pipeline complete!")
+    print(f"Augmented prompts saved to: {OUTPUT_JSON}")
 
 if __name__ == "__main__":
     run_rag_pipeline()

@@ -1,10 +1,3 @@
-"""
-SVD Attention Intervention for Phi-2 — Multi-Layer Sweep (Kaggle Edition)
-=========================================================================
-Patches layers 15–20 and 31 simultaneously with top_k modes.
-Sweeps k=1→5. Collects per-layer spectral metadata.
-"""
-
 import os, gc
 import torch
 import torch.nn as nn
@@ -14,9 +7,6 @@ import numpy as np
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from collections import defaultdict
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# CONFIG
-# ═══════════════════════════════════════════════════════════════════════════════
 PROMPT = "Explain the concept of entropy in thermodynamics step by step."
 MAX_NEW_TOKENS = 50
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
@@ -26,9 +16,7 @@ K_VALUES = [1, 2, 3, 4, 5]
 
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# SVD TRUNCATION
-# ═══════════════════════════════════════════════════════════════════════════════
+
 def svd_truncate_attention(attn_weights, top_k):
     """SVD-truncate attention: keep top_k modes, zero the rest."""
     B, H, Q, K = attn_weights.shape
@@ -44,9 +32,6 @@ def svd_truncate_attention(attn_weights, top_k):
     return reconstructed.to(attn_weights.dtype)
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# SPECTRAL METADATA EXTRACTION
-# ═══════════════════════════════════════════════════════════════════════════════
 def compute_spectral_metadata(attn_tensor, top_k):
     """
     Given attention tensor (B, H, Q, K), compute per-head spectral metadata.
@@ -114,9 +99,6 @@ def compute_spectral_metadata(attn_tensor, top_k):
     return metadata
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# CUSTOM ATTENTION FORWARD WITH SVD INJECTION
-# ═══════════════════════════════════════════════════════════════════════════════
 def svd_eager_attention_forward(
     module, query, key, value, attention_mask, scaling,
     dropout=0.0, top_k=5, capture_dict=None, layer_id=None, **kwargs,
@@ -149,9 +131,7 @@ def svd_eager_attention_forward(
     return attn_output, attn_weights
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# MULTI-LAYER PATCHER
-# ═══════════════════════════════════════════════════════════════════════════════
+
 class MultiLayerSVDPatcher:
     """Patches multiple layers simultaneously with the same top_k."""
 
@@ -217,9 +197,6 @@ class MultiLayerSVDPatcher:
         self._originals.clear()
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# VISUALIZATION FUNCTIONS
-# ═══════════════════════════════════════════════════════════════════════════════
 
 def plot_sv_spectrum_grid(all_metadata, k, layers, save_path):
     """SV spectrum for all target layers at a given k."""
@@ -387,16 +364,13 @@ def plot_effective_rank_vs_k(all_k_metadata, layers, save_path):
     plt.tight_layout(); plt.savefig(save_path, dpi=150, bbox_inches="tight"); plt.show(); plt.close()
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# MAIN PIPELINE
-# ═══════════════════════════════════════════════════════════════════════════════
 
 print("=" * 70)
 print("  SVD Attention Intervention — Phi-2 Multi-Layer Sweep")
 print("=" * 70)
 
 # ── Load model once ──
-print("\n📦 Loading Phi-2 (once)...")
+print("\nLoading Phi-2 (once)...")
 model = AutoModelForCausalLM.from_pretrained(
     "microsoft/phi-2",
     torch_dtype=torch.bfloat16 if DEVICE == "cuda" else torch.float32,
@@ -411,7 +385,7 @@ if tokenizer.pad_token is None:
 
 num_layers = len(model.model.layers)
 resolved_layers = [idx if idx >= 0 else num_layers + idx for idx in TARGET_LAYERS]
-print(f"   ✅ Loaded. {num_layers} layers total.")
+print(f"   Loaded. {num_layers} layers total.")
 print(f"   Target layers: {resolved_layers}\n")
 
 # ── Tokenize ──
@@ -419,11 +393,11 @@ inputs = tokenizer(PROMPT, return_tensors="pt").to(DEVICE)
 input_ids = inputs["input_ids"]
 tokens = tokenizer.convert_ids_to_tokens(input_ids[0])
 seq_len = input_ids.shape[1]
-print(f"📝 Prompt: \"{PROMPT}\"")
+print(f"Prompt: \"{PROMPT}\"")
 print(f"   Tokenized: {seq_len} tokens\n")
 
 # ── Baseline ──
-print("🔵 BASELINE (no intervention)...")
+print("BASELINE (no intervention)...")
 with torch.no_grad():
     baseline_out = model(**inputs)
 baseline_logits = baseline_out.logits
@@ -440,19 +414,17 @@ with torch.no_grad():
     baseline_gen = model.generate(input_ids, max_new_tokens=MAX_NEW_TOKENS,
                                   do_sample=False, pad_token_id=tokenizer.eos_token_id)
 baseline_text = tokenizer.decode(baseline_gen[0], skip_special_tokens=True)
-print(f"   📄 {baseline_text}\n")
+print(f"   {baseline_text}\n")
 
 # ── Storage ──
 all_results = []           # per-k summary
 all_k_metadata = {}        # {k: {layer_idx: metadata_dict}}
 all_k_captures = {}        # {k: {layer_idx: {"original_attn": ..., "truncated_attn": ...}}}
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# SWEEP k = 1 → 5
-# ═══════════════════════════════════════════════════════════════════════════════
+
 for top_k in K_VALUES:
     print("\n" + "=" * 70)
-    print(f"  🟡 SVD Intervention: top_k = {top_k} | Layers: {resolved_layers}")
+    print(f"  SVD Intervention: top_k = {top_k} | Layers: {resolved_layers}")
     print("=" * 70)
 
     # ── Forward pass with SVD ──
@@ -476,9 +448,9 @@ for top_k in K_VALUES:
     mean_diff = logit_diff.mean().item()
     max_diff = logit_diff.max().item()
 
-    print(f"\n   📊 Mean logit diff: {mean_diff:.6f}")
-    print(f"   📊 Max logit diff:  {max_diff:.6f}")
-    print(f"   📊 KL divergence:   {kl:.6f}")
+    print(f"\n   Mean logit diff: {mean_diff:.6f}")
+    print(f"   Max logit diff:  {max_diff:.6f}")
+    print(f"   KL divergence:   {kl:.6f}")
 
     # ── Generation ──
     with torch.no_grad():
@@ -487,8 +459,8 @@ for top_k in K_VALUES:
                                      do_sample=False, pad_token_id=tokenizer.eos_token_id)
     mod_text = tokenizer.decode(mod_gen[0], skip_special_tokens=True)
     same = mod_text == baseline_text
-    print(f"\n   📄 Generated: {mod_text}")
-    print(f"   {'✅ Same as baseline' if same else '❌ DIFFERENT from baseline'}")
+    print(f"\n   Generated: {mod_text}")
+    print(f"   {'Same as baseline' if same else 'DIFFERENT from baseline'}")
 
     all_results.append({
         "k": top_k, "mean_diff": mean_diff, "max_diff": max_diff,
@@ -497,7 +469,7 @@ for top_k in K_VALUES:
 
     # ── Compute spectral metadata per layer ──
     k_metadata = {}
-    print(f"\n   🔬 Per-layer spectral metadata (k={top_k}):")
+    print(f"\n   Per-layer spectral metadata (k={top_k}):")
     print(f"   {'Layer':>6} | {'Eff Rank':>9} | {'Entropy':>8} | {'Energy%':>8} | {'σ₁ Dom':>7} | {'Spec Gap':>9}")
     print(f"   " + "-" * 62)
 
@@ -537,11 +509,8 @@ for top_k in K_VALUES:
         torch.cuda.empty_cache()
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# CROSS-k VISUALIZATIONS
-# ═══════════════════════════════════════════════════════════════════════════════
 print("\n" + "=" * 70)
-print("  🎨 Generating cross-k comparison plots...")
+print("  Generating cross-k comparison plots...")
 print("=" * 70)
 
 plot_k_sweep_summary(all_results, baseline_text, os.path.join(OUTPUT_DIR, "k_sweep_summary.png"))
@@ -549,11 +518,9 @@ plot_layer_energy_vs_k(all_k_metadata, resolved_layers, os.path.join(OUTPUT_DIR,
 plot_effective_rank_vs_k(all_k_metadata, resolved_layers, os.path.join(OUTPUT_DIR, "eff_rank_vs_k_per_layer.png"))
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# FINAL SUMMARY TABLE
-# ═══════════════════════════════════════════════════════════════════════════════
+
 print("\n" + "=" * 70)
-print("  📊 FINAL SUMMARY: Multi-Layer SVD Truncation Sweep")
+print("  FINAL SUMMARY: Multi-Layer SVD Truncation Sweep")
 print("=" * 70)
 print(f"\n  Prompt: \"{PROMPT[:60]}...\"")
 print(f"  Layers patched: {resolved_layers}")
@@ -562,12 +529,12 @@ print(f"  Sequence length: {seq_len} tokens\n")
 print(f"  {'k':>3} | {'Mean Δ':>10} | {'Max Δ':>10} | {'KL Div':>10} | {'Same?':>5} | First 60 chars of generated text")
 print("  " + "-" * 100)
 for r in all_results:
-    same_str = "✅" if r["same"] else "❌"
+    same_str = "S" if r["same"] else "D"
     text_preview = r["text"][:60].replace("\n", "↵")
     print(f"  {r['k']:>3} | {r['mean_diff']:>10.6f} | {r['max_diff']:>10.6f} | {r['kl']:>10.6f} | {same_str:>5} | {text_preview}")
 
 # Per-layer metadata summary table
-print(f"\n  📋 Per-Layer Mean Metrics (across all heads):")
+print(f"\n  Per-Layer Mean Metrics (across all heads):")
 print(f"  {'k':>3} | {'Layer':>5} | {'Eff Rank':>9} | {'Entropy':>8} | {'Energy%':>8} | {'σ₁ Dom':>7} | {'Gap':>7}")
 print("  " + "-" * 65)
 for k in K_VALUES:
@@ -587,4 +554,4 @@ gc.collect()
 if DEVICE == "cuda":
     torch.cuda.empty_cache()
 
-print("\n✅ Complete! All outputs saved to:", OUTPUT_DIR)
+print("\nComplete! All outputs saved to:", OUTPUT_DIR)
